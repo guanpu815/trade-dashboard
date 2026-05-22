@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>中国外贸出海数据大屏</title>
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'PingFang SC', 'Microsoft YaHei', sans-serif;
+    background: #060b1f;
+    color: #e0e6f0;
+    overflow-x: hidden;
+    min-height: 100vh;
+  }
+
+  /* ===== 背景粒子 ===== */
+  .bg-particles {
+    position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+    z-index: 0; pointer-events: none;
+  }
+
+  /* ===== 顶部标题栏 ===== */
+  .header {
+    position: relative; z-index: 2;
+    display: flex; align-items: center; justify-content: center;
+    padding: 14px 24px 10px;
+    background: linear-gradient(180deg, rgba(6,11,31,0.98) 0%, rgba(6,11,31,0.7) 80%, transparent 100%);
+  }
+  .header-left {
+    position: absolute; left: 24px; top: 50%; transform: translateY(-50%);
+    font-size: 12px; color: #4a5f8a;
+  }
+  .header-left .clock { font-size: 14px; color: #4fc3f7; font-family: 'Courier New', monospace; font-weight: 600; }
+  .header h1 {
+    font-size: 30px; font-weight: 700; letter-spacing: 8px;
+    background: linear-gradient(90deg, #4fc3f7, #00e5ff, #7c4dff, #e040fb, #4fc3f7);
+    background-size: 300% 100%;
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    animation: shimmer 5s linear infinite;
+  }
+  .header .sub {
+    position: absolute; right: 24px; top: 50%; transform: translateY(-50%);
+    font-size: 11px; color: #3d5280; letter-spacing: 2px;
+  }
+  .header-line {
+    position: relative; z-index: 2;
+    width: 100%; height: 2px;
+    background: linear-gradient(90deg, transparent 5%, #4fc3f7 20%, #7c4dff 50%, #4fc3f7 80%, transparent 95%);
+    opacity: 0.5;
+  }
+
+  @keyframes shimmer {
+    0% { background-position: 300% 0; }
+    100% { background-position: -300% 0; }
+  }
+
+  /* ===== 三栏布局 ===== */
+  .dashboard {
+    position: relative; z-index: 2;
+    display: grid; grid-template-columns: 3fr 4fr 3fr;
+    gap: 14px; padding: 12px 18px 16px;
+    min-height: calc(100vh - 80px);
+  }
+
+  /* ===== 面板通用 ===== */
+  .panel {
+    background: linear-gradient(145deg, rgba(12,20,55,0.88), rgba(18,28,68,0.65));
+    border: 1px solid rgba(79,195,247,0.12);
+    border-radius: 10px;
+    padding: 14px;
+    backdrop-filter: blur(12px);
+    position: relative;
+    overflow: hidden;
+    animation: fadeInUp 0.6s ease both;
+  }
+  .panel::before {
+    content: ''; position: absolute; top: 0; left: 0; right: 0; height: 1.5px;
+    background: linear-gradient(90deg, transparent, #4fc3f7, #7c4dff, transparent);
+    opacity: 0.6;
+  }
+  /* 边框呼吸动画 */
+  .panel::after {
+    content: ''; position: absolute; inset: -1px; border-radius: 10px;
+    border: 1px solid transparent;
+    background: linear-gradient(135deg, rgba(79,195,247,0.08), transparent, rgba(124,77,255,0.08)) border-box;
+    -webkit-mask: linear-gradient(#fff 0 0) padding-box, linear-gradient(#fff 0 0);
+    -webkit-mask-composite: xor; mask-composite: exclude;
+    animation: borderGlow 3s ease-in-out infinite;
+    pointer-events: none;
+  }
+  @keyframes borderGlow {
+    0%, 100% { opacity: 0.3; }
+    50% { opacity: 0.8; }
+  }
+
+  .panel-title {
+    font-size: 14px; font-weight: 600; color: #4fc3f7;
+    margin-bottom: 10px; padding-left: 10px;
+    border-left: 3px solid #4fc3f7;
+    letter-spacing: 1.5px;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .panel-title .more {
+    font-size: 11px; color: #3d5280; cursor: pointer;
+    transition: color 0.3s;
+  }
+  .panel-title .more:hover { color: #4fc3f7; }
+
+  @keyframes fadeInUp {
+    from { opacity: 0; transform: translateY(15px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* ===== 装饰角标 ===== */
+  .corner { position: absolute; width: 10px; height: 10px; border-color: rgba(79,195,247,0.35); }
+  .c-tl { top: -1px; left: -1px; border-top: 2px solid; border-left: 2px solid; }
+  .c-tr { top: -1px; right: -1px; border-top: 2px solid; border-right: 2px solid; }
+  .c-bl { bottom: -1px; left: -1px; border-bottom: 2px solid; border-left: 2px solid; }
+  .c-br { bottom: -1px; right: -1px; border-bottom: 2px solid; border-right: 2px solid; }
+
+  /* ===== 左栏 ===== */
+  .left-col { display: flex; flex-direction: column; gap: 14px; }
+  .chart-box { width: 100%; height: 200px; }
+
+  .ind-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .ind-table th {
+    color: #6879a5; font-weight: 500; padding: 5px 6px;
+    border-bottom: 1px solid rgba(79,195,247,0.12); text-align: left; font-size: 11px;
+  }
+  .ind-table td { padding: 5px 6px; border-bottom: 1px solid rgba(79,195,247,0.05); }
+  .ind-table tr:hover { background: rgba(79,195,247,0.04); }
+  .num-hl { color: #00e5ff; font-family: 'Courier New', monospace; font-weight: 700; }
+  .num-up { color: #00e676; }
+  .num-dn { color: #ff5252; }
+  .tag {
+    display: inline-block; padding: 1px 7px; border-radius: 8px;
+    font-size: 10px; margin-right: 3px;
+  }
+  .tag-hot { background: rgba(255,82,82,0.12); color: #ff8a80; border: 1px solid rgba(255,82,82,0.25); }
+  .tag-rise { background: rgba(0,230,118,0.12); color: #69f0ae; border: 1px solid rgba(0,230,118,0.25); }
+  .tag-stable { background: rgba(79,195,247,0.12); color: #80d8ff; border: 1px solid rgba(79,195,247,0.25); }
+
+  /* ===== 中栏 ===== */
+  .center-col { display: flex; flex-direction: column; gap: 14px; }
+
+  .products-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  .p-card {
+    background: linear-gradient(145deg, rgba(20,30,70,0.85), rgba(25,38,80,0.6));
+    border: 1px solid rgba(79,195,247,0.1);
+    border-radius: 8px; padding: 12px;
+    transition: all 0.3s; cursor: pointer; position: relative;
+  }
+  .p-card:hover {
+    border-color: rgba(79,195,247,0.4); transform: translateY(-3px);
+    box-shadow: 0 6px 20px rgba(79,195,247,0.1);
+  }
+  .p-card .p-icon { font-size: 22px; margin-bottom: 6px; }
+  .p-card .p-name { font-size: 13px; font-weight: 600; color: #e0e6f0; margin-bottom: 6px; }
+  .p-card .p-row { display: flex; justify-content: space-between; font-size: 11px; color: #6b7db3; margin-bottom: 3px; }
+  .p-card .p-row span:last-child { color: #a8b8d8; font-weight: 500; }
+  .heat-bar { width: 100%; height: 3px; border-radius: 2px; background: rgba(79,195,247,0.08); margin-top: 6px; overflow: hidden; }
+  .heat-fill { height: 100%; border-radius: 2px; transition: width 1.5s ease; }
+  .heat-high { background: linear-gradient(90deg, #ff6d00, #ff1744); }
+  .heat-mid { background: linear-gradient(90deg, #4fc3f7, #7c4dff); }
+
+  .cities-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  .city-card {
+    display: flex; align-items: center; gap: 10px;
+    background: linear-gradient(145deg, rgba(20,30,70,0.7), rgba(25,38,80,0.45));
+    border: 1px solid rgba(79,195,247,0.08);
+    border-radius: 8px; padding: 10px 12px;
+    transition: all 0.3s; cursor: pointer;
+  }
+  .city-card:hover {
+    border-color: rgba(79,195,247,0.3);
+    background: linear-gradient(145deg, rgba(20,30,70,0.9), rgba(25,38,80,0.7));
+  }
+  .c-rank {
+    width: 26px; height: 26px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 12px; font-weight: 700; flex-shrink: 0;
+  }
+  .rk1 { background: linear-gradient(135deg, #ffd54f, #ff6d00); color: #1a1a2e; }
+  .rk2 { background: linear-gradient(135deg, #b0bec5, #78909c); color: #1a1a2e; }
+  .rk3 { background: linear-gradient(135deg, #ffab40, #e65100); color: #1a1a2e; }
+  .rk-n { background: rgba(79,195,247,0.12); color: #4fc3f7; }
+  .c-info { flex: 1; min-width: 0; }
+  .c-name { font-size: 13px; font-weight: 600; color: #e0e6f0; }
+  .c-detail { font-size: 10px; color: #5a6f9a; margin-top: 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .c-score { text-align: right; flex-shrink: 0; }
+  .c-score .sv { font-size: 18px; font-weight: 700; color: #00e5ff; font-family: 'Courier New', monospace; }
+  .c-score .sl { font-size: 9px; color: #3d5280; }
+
+  /* ===== 右栏 ===== */
+  .right-col { display: flex; flex-direction: column; gap: 14px; }
+
+  .pr-item { display: flex; align-items: center; gap: 6px; margin-bottom: 7px; font-size: 12px; }
+  .pr-name { width: 42px; text-align: right; color: #7b8fb5; flex-shrink: 0; font-size: 11px; }
+  .pr-bar-wrap { flex: 1; height: 16px; background: rgba(79,195,247,0.04); border-radius: 8px; overflow: hidden; position: relative; }
+  .pr-bar {
+    height: 100%; border-radius: 8px; transition: width 1.5s ease;
+    display: flex; align-items: center; justify-content: flex-end; padding-right: 6px;
+  }
+  .pr-val { font-size: 10px; color: #b0c4de; font-family: 'Courier New', monospace; font-weight: 600; white-space: nowrap; }
+  .pr-growth { width: 50px; text-align: right; font-size: 10px; font-family: 'Courier New', monospace; font-weight: 600; flex-shrink: 0; }
+
+  /* ===== 底部 ===== */
+  .footer-line {
+    position: relative; z-index: 2;
+    width: 80%; height: 1px; margin: 0 auto 6px;
+    background: linear-gradient(90deg, transparent, rgba(79,195,247,0.2), transparent);
+  }
+  .footer-text {
+    position: relative; z-index: 2;
+    text-align: center; font-size: 10px; color: #2a3a5e; padding-bottom: 10px;
+    letter-spacing: 2px;
+  }
+
+  /* ===== 响应式 ===== */
+  @media (max-width: 1200px) {
+    .products-grid { grid-template-columns: repeat(2, 1fr); }
+  }
+  @media (max-width: 900px) {
+    .dashboard { grid-template-columns: 1fr; }
+    .products-grid { grid-template-columns: repeat(2, 1fr); }
+  }
+</style>
+</head>
+<body>
+
+<canvas class="bg-particles" id="particles"></canvas>
+
+<!-- ===== 顶部 ===== -->
+<div class="header">
+  <div class="header-left">
+    <div class="clock" id="clock"></div>
+  </div>
+  <h1>中国外贸出海数据大屏</h1>
+  <div class="sub">CROSS-BORDER TRADE INTELLIGENCE</div>
+</div>
+<div class="header-line"></div>
+
+<!-- ===== 主面板 ===== -->
+<div class="dashboard">
+
+  <!-- ===== 左栏：行业出海数据 ===== -->
+  <div class="left-col">
+    <!-- 行业出口额排行 -->
+    <div class="panel" style="animation-delay:0.05s">
+      <div class="corner c-tl"></div><div class="corner c-tr"></div><div class="corner c-bl"></div><div class="corner c-br"></div>
+      <div class="panel-title">📊 行业出口额 TOP8 <span class="more">单位：亿美元</span></div>
+      <div id="indChart1" class="chart-box"></div>
+    </div>
+    <!-- 行业增速对比 -->
+    <div class="panel" style="animation-delay:0.15s">
+      <div class="corner c-tl"></div><div class="corner c-tr"></div><div class="corner c-bl"></div><div class="corner c-br"></div>
+      <div class="panel-title">📈 行业增速对比 <span class="more">同比%</span></div>
+      <div id="indChart2" class="chart-box"></div>
+    </div>
+    <!-- 行业明细表 -->
+    <div class="panel" style="animation-delay:0.25s;flex:1;overflow-y:auto">
+      <div class="corner c-tl"></div><div class="corner c-tr"></div><div class="corner c-bl"></div><div class="corner c-br"></div>
+      <div class="panel-title">📋 行业出海明细</div>
+      <table class="ind-table">
+        <thead><tr><th>行业</th><th>出口额</th><th>同比</th><th>标签</th></tr></thead>
+        <tbody id="indBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- ===== 中栏：爆品 + 城市 + 趋势 ===== -->
+  <div class="center-col">
+    <!-- 爆品推荐 -->
+    <div class="panel" style="animation-delay:0.1s">
+      <div class="corner c-tl"></div><div class="corner c-tr"></div><div class="corner c-bl"></div><div class="corner c-br"></div>
+      <div class="panel-title">🔥 潜在爆品推荐 <span class="more">实时热度追踪</span></div>
+      <div class="products-grid" id="prodGrid"></div>
+    </div>
+    <!-- 机会城市 -->
+    <div class="panel" style="animation-delay:0.2s">
+      <div class="corner c-tl"></div><div class="corner c-tr"></div><div class="corner c-bl"></div><div class="corner c-br"></div>
+      <div class="panel-title">🌐 机会城市推荐 <span class="more">综合评分</span></div>
+      <div class="cities-grid" id="cityGrid"></div>
+    </div>
+    <!-- 出海趋势 -->
+    <div class="panel" style="animation-delay:0.3s;flex:1">
+      <div class="corner c-tl"></div><div class="corner c-tr"></div><div class="corner c-bl"></div><div class="corner c-br"></div>
+      <div class="panel-title">📉 出海趋势总览 <span class="more">近12个月</span></div>
+      <div id="trendChart" style="width:100%;height:100%;min-height:180px"></div>
+    </div>
+  </div>
+
+  <!-- ===== 右栏：省份出海数据 ===== -->
+  <div class="right-col">
+    <!-- 省份出口额占比 -->
+    <div class="panel" style="animation-delay:0.12s">
+      <div class="corner c-tl"></div><div class="corner c-tr"></div><div class="corner c-bl"></div><div class="corner c-br"></div>
+      <div class="panel-title">🗺️ 省份出口额占比</div>
+      <div id="provPie" class="chart-box" style="height:210px"></div>
+    </div>
+    <!-- 省份增速排行 -->
+    <div class="panel" style="animation-delay:0.22s">
+      <div class="corner c-tl"></div><div class="corner c-tr"></div><div class="corner c-bl"></div><div class="corner c-br"></div>
+      <div class="panel-title">🚀 省份增速 TOP10</div>
+      <div id="provRank"></div>
+    </div>
+    <!-- 重点省份趋势 -->
+    <div class="panel" style="animation-delay:0.32s;flex:1">
+      <div class="corner c-tl"></div><div class="corner c-tr"></div><div class="corner c-bl"></div><div class="corner c-br"></div>
+      <div class="panel-title">📈 重点省份出口趋势</div>
+      <div id="provTrend" style="width:100%;height:100%;min-height:180px"></div>
+    </div>
+  </div>
+</div>
+
+<div class="footer-line"></div>
+<div class="footer-text">数据为模拟展示 · 仅供参考 · 2026</div>
+
+<script>
+// ===== 数据集 =====
+const IND = [
+  { name: '电子科技',   exp: 6820, gr: 12.5,  tag: 'hot',    t: '热门' },
+  { name: '汽车及配件', exp: 3150, gr: 28.3,  tag: 'hot',    t: '热门' },
+  { name: '新能源',     exp: 2890, gr: 35.7,  tag: 'rise',   t: '猛增' },
+  { name: '纺织服装',   exp: 2650, gr: -2.1,  tag: 'stable', t: '平稳' },
+  { name: '机械制造',   exp: 2340, gr: 8.9,   tag: 'rise',   t: '增长' },
+  { name: '家居建材',   exp: 1780, gr: 5.6,   tag: 'stable', t: '平稳' },
+  { name: '医疗器械',   exp: 1560, gr: 18.2,  tag: 'rise',   t: '增长' },
+  { name: '食品饮料',   exp: 1230, gr: 15.4,  tag: 'rise',   t: '增长' },
+];
+
+const PROV = [
+  { name: '广东', exp: 5280, gr: 9.2 },
+  { name: '江苏', exp: 3850, gr: 7.8 },
+  { name: '浙江', exp: 3620, gr: 11.3 },
+  { name: '山东', exp: 2180, gr: 6.5 },
+  { name: '福建', exp: 1760, gr: 13.1 },
+  { name: '四川', exp: 1280, gr: 18.6 },
+  { name: '河南', exp: 980,  gr: 14.2 },
+  { name: '湖北', exp: 890,  gr: 16.8 },
+  { name: '湖南', exp: 760,  gr: 12.5 },
+  { name: '安徽', exp: 720,  gr: 20.3 },
+];
+
+const PRODS = [
+  { name: '便携储能',  icon: '🔋', heat: 96, mkt: '北美/欧洲',   gr: '+52.8%', lv: 'high' },
+  { name: 'E-Bike',    icon: '🚲', heat: 93, mkt: '欧洲/东南亚', gr: '+45.2%', lv: 'high' },
+  { name: '智能宠物',  icon: '🐾', heat: 89, mkt: '北美/日韩',   gr: '+38.7%', lv: 'high' },
+  { name: '户外露营',  icon: '⛺', heat: 86, mkt: '北美/大洋洲', gr: '+36.5%', lv: 'high' },
+  { name: '美容仪器',  icon: '💄', heat: 82, mkt: '东南亚/中东', gr: '+31.5%', lv: 'mid' },
+  { name: '充电桩',    icon: '⚡', heat: 79, mkt: '欧洲/中东',   gr: '+29.3%', lv: 'mid' },
+  { name: '3D打印',    icon: '🖨️', heat: 76, mkt: '欧美/日韩',   gr: '+25.6%', lv: 'mid' },
+  { name: '预制菜',    icon: '🍜', heat: 73, mkt: '东南亚/北美', gr: '+22.1%', lv: 'mid' },
+];
+
+const CITIES = [
+  { name: '义乌', ind: '小商品/跨境电商', sc: 96, why: '小商品之都，跨境电商枢纽' },
+  { name: '深圳', ind: '电子/新能源',    sc: 94, why: '产业链最完整，出海生态成熟' },
+  { name: '宁波', ind: '汽配/机械',      sc: 90, why: '港口优势突出，制造业基础强' },
+  { name: '成都', ind: '游戏/数字服务',  sc: 87, why: '数字经济新高地，成本优势' },
+  { name: '佛山', ind: '家电/建材',      sc: 84, why: '家电出海重镇，品牌化程度高' },
+  { name: '杭州', ind: '服装/电商',      sc: 82, why: '电商之都，柔性供应链领先' },
+  { name: '长沙', ind: '工程机械/文化',  sc: 79, why: '工程机械出海，文化新势力' },
+  { name: '合肥', ind: '新能源/芯片',    sc: 77, why: '新能源产业聚集，增速领跑' },
+];
+
+const MONTHS = ['1月','2月','3月','4月','5月','6月','7月','8月','9月','10月','11月','12月'];
+
+// ===== 实时时钟 =====
+function updateClock() {
+  const now = new Date();
+  const str = now.getFullYear() + '-' +
+    String(now.getMonth()+1).padStart(2,'0') + '-' +
+    String(now.getDate()).padStart(2,'0') + ' ' +
+    String(now.getHours()).padStart(2,'0') + ':' +
+    String(now.getMinutes()).padStart(2,'0') + ':' +
+    String(now.getSeconds()).padStart(2,'0');
+  document.getElementById('clock').textContent = str;
+}
+updateClock();
+setInterval(updateClock, 1000);
+
+// ===== ECharts 通用 =====
+const TT = { backgroundColor: 'rgba(12,20,55,0.92)', borderColor: '#4fc3f7', textStyle: { color: '#e0e6f0', fontSize: 12 } };
+
+// ===== 左栏 图表 =====
+// 行业出口额柱状图
+const c1 = echarts.init(document.getElementById('indChart1'));
+c1.setOption({
+  tooltip: { ...TT, trigger: 'axis' },
+  grid: { top: 8, right: 30, bottom: 24, left: 75 },
+  xAxis: { type: 'value', axisLabel: { color: '#4a5f8a', fontSize: 10 }, splitLine: { lineStyle: { color: 'rgba(79,195,247,0.04)' } } },
+  yAxis: { type: 'category', data: [...IND].reverse().map(d=>d.name), axisLabel: { color: '#7b8fb5', fontSize: 11 } },
+  series: [{
+    type: 'bar', data: [...IND].reverse().map(d=>d.exp),
+    barWidth: 13,
+    itemStyle: { borderRadius: [0,6,6,0], color: new echarts.graphic.LinearGradient(0,0,1,0,[{offset:0,color:'#0d1745'},{offset:1,color:'#4fc3f7'}]) },
+    label: { show: true, position: 'right', color: '#80d8ff', fontSize: 10, fontFamily: 'Courier New' }
+  }]
+});
+
+// 行业增速对比
+const c2 = echarts.init(document.getElementById('indChart2'));
+const grSorted = [...IND].sort((a,b) => b.gr - a.gr);
+c2.setOption({
+  tooltip: { ...TT, trigger: 'axis' },
+  grid: { top: 8, right: 40, bottom: 24, left: 75 },
+  xAxis: { type: 'value', axisLabel: { color: '#4a5f8a', fontSize: 10, formatter: '{value}%' }, splitLine: { lineStyle: { color: 'rgba(79,195,247,0.04)' } } },
+  yAxis: { type: 'category', data: grSorted.map(d=>d.name), axisLabel: { color: '#7b8fb5', fontSize: 11 } },
+  series: [{
+    type: 'bar', data: grSorted.map(d => ({
+      value: d.gr,
+      itemStyle: { borderRadius: [0,6,6,0], color: d.gr >= 20 ? new echarts.graphic.LinearGradient(0,0,1,0,[{offset:0,color:'#4a1500'},{offset:1,color:'#ff6d00'}]) : new echarts.graphic.LinearGradient(0,0,1,0,[{offset:0,color:'#0d1745'},{offset:1,color:'#4fc3f7'}]) }
+    })),
+    barWidth: 13,
+    label: { show: true, position: 'right', color: d => d.value >= 20 ? '#ffab40' : '#80d8ff', fontSize: 10, fontFamily: 'Courier New', formatter: '{c}%' }
+  }]
+});
+
+// 行业明细表
+const tb = document.getElementById('indBody');
+IND.forEach(it => {
+  const gc = it.gr >= 0 ? 'num-up' : 'num-dn';
+  const gs = it.gr >= 0 ? `+${it.gr}%` : `${it.gr}%`;
+  const tc = it.tag === 'hot' ? 'tag-hot' : it.tag === 'rise' ? 'tag-rise' : 'tag-stable';
+  tb.innerHTML += `<tr><td>${it.name}</td><td class="num-hl">${it.exp.toLocaleString()}</td><td class="${gc}">${gs}</td><td><span class="tag ${tc}">${it.t}</span></td></tr>`;
+});
+
+// ===== 中栏 爆品 =====
+const pg = document.getElementById('prodGrid');
+PRODS.forEach(p => {
+  const hc = p.lv === 'high' ? 'heat-high' : 'heat-mid';
+  const ht = p.heat >= 90 ? '🔥' : p.heat >= 80 ? '🔥' : '⬆';
+  pg.innerHTML += `<div class="p-card">
+    <div class="p-icon">${p.icon} ${ht}</div>
+    <div class="p-name">${p.name}</div>
+    <div class="p-row"><span>热度</span><span class="num-hl">${p.heat}</span></div>
+    <div class="p-row"><span>市场</span><span>${p.mkt}</span></div>
+    <div class="p-row"><span>增速</span><span class="num-up">${p.gr}</span></div>
+    <div class="heat-bar"><div class="heat-fill ${hc}" style="width:${p.heat}%"></div></div>
+  </div>`;
+});
+
+// 机会城市
+const cg = document.getElementById('cityGrid');
+CITIES.forEach((c,i) => {
+  const rc = i < 3 ? `rk${i+1}` : 'rk-n';
+  cg.innerHTML += `<div class="city-card">
+    <div class="c-rank ${rc}">${i+1}</div>
+    <div class="c-info">
+      <div class="c-name">${c.name}</div>
+      <div class="c-detail">${c.ind} · ${c.why}</div>
+    </div>
+    <div class="c-score">
+      <div class="sv">${c.sc}</div>
+      <div class="sl">机会指数</div>
+    </div>
+  </div>`;
+});
+
+// 出海趋势折线图
+const tc = echarts.init(document.getElementById('trendChart'));
+const totalExport = [2850,2680,3200,3350,3500,3420,3680,3750,3580,3620,3800,3950];
+const crossBorder = [980,920,1120,1200,1280,1260,1350,1400,1340,1380,1450,1520];
+tc.setOption({
+  tooltip: { ...TT, trigger: 'axis' },
+  legend: { data: ['总出口额','跨境电商'], textStyle: { color: '#5a6f9a', fontSize: 11 }, top: 0, right: 0 },
+  grid: { top: 30, right: 12, bottom: 24, left: 42 },
+  xAxis: { type: 'category', data: MONTHS, axisLabel: { color: '#4a5f8a', fontSize: 10 }, boundaryGap: false },
+  yAxis: { type: 'value', axisLabel: { color: '#4a5f8a', fontSize: 10 }, splitLine: { lineStyle: { color: 'rgba(79,195,247,0.04)' } } },
+  series: [
+    {
+      name: '总出口额', type: 'line', smooth: true, data: totalExport,
+      lineStyle: { width: 2, color: '#4fc3f7' }, itemStyle: { color: '#4fc3f7' }, symbol: 'circle', symbolSize: 4,
+      areaStyle: { color: new echarts.graphic.LinearGradient(0,0,0,1,[{offset:0,color:'rgba(79,195,247,0.2)'},{offset:1,color:'rgba(79,195,247,0.01)'}]) }
+    },
+    {
+      name: '跨境电商', type: 'line', smooth: true, data: crossBorder,
+      lineStyle: { width: 2, color: '#7c4dff' }, itemStyle: { color: '#7c4dff' }, symbol: 'circle', symbolSize: 4,
+      areaStyle: { color: new echarts.graphic.LinearGradient(0,0,0,1,[{offset:0,color:'rgba(124,77,255,0.2)'},{offset:1,color:'rgba(124,77,255,0.01)'}]) }
+    }
+  ]
+});
+
+// ===== 右栏 =====
+// 省份饼图
+const pc = echarts.init(document.getElementById('provPie'));
+const pieColors = ['#4fc3f7','#7c4dff','#00e5ff','#e040fb','#ff6d00','#00e676','#ffd54f','#ff5252','#b388ff','#80cbc4'];
+pc.setOption({
+  tooltip: { ...TT, trigger: 'item', formatter: '{b}: {c}亿 ({d}%)' },
+  legend: { orient: 'vertical', right: 5, top: 'center', textStyle: { color: '#5a6f9a', fontSize: 10 }, itemWidth: 10, itemHeight: 10 },
+  series: [{
+    type: 'pie', radius: ['40%','70%'], center: ['38%','50%'],
+    label: { show: false },
+    emphasis: { label: { show: true, color: '#e0e6f0', fontSize: 12 }, itemStyle: { shadowBlur: 15, shadowColor: 'rgba(79,195,247,0.3)' } },
+    data: PROV.map((p,i) => ({ value: p.exp, name: p.name, itemStyle: { color: pieColors[i] } }))
+  }]
+});
+
+// 省份增速排行
+const prEl = document.getElementById('provRank');
+const provByGr = [...PROV].sort((a,b) => b.gr - a.gr);
+provByGr.forEach((p,i) => {
+  const pct = (p.gr / 25 * 100).toFixed(1); // 25%为满
+  const bg = i < 3
+    ? `linear-gradient(90deg, #3e1500, #ff6d00)`
+    : p.gr >= 15
+      ? `linear-gradient(90deg, #1a237e, #7c4dff)`
+      : `linear-gradient(90deg, #0d1745, #4fc3f7)`;
+  const gc = p.gr >= 20 ? 'color:#ff6d00' : p.gr >= 15 ? 'color:#7c4dff' : 'color:#00e676';
+  prEl.innerHTML += `<div class="pr-item">
+    <span class="pr-name">${p.name}</span>
+    <div class="pr-bar-wrap">
+      <div class="pr-bar" style="width:${Math.min(pct,100)}%;background:${bg}">
+        <span class="pr-val">${p.exp.toLocaleString()}亿</span>
+      </div>
+    </div>
+    <span class="pr-growth" style="${gc}">+${p.gr}%</span>
+  </div>`;
+});
+
+// 重点省份趋势
+const pt = echarts.init(document.getElementById('provTrend'));
+const top5 = PROV.slice(0,5);
+const ptColors = ['#4fc3f7','#7c4dff','#00e676','#ffd54f','#e040fb'];
+pt.setOption({
+  tooltip: { ...TT, trigger: 'axis' },
+  legend: { data: top5.map(d=>d.name), textStyle: { color: '#5a6f9a', fontSize: 10 }, top: 0, right: 0, itemWidth: 12, itemHeight: 8 },
+  grid: { top: 28, right: 10, bottom: 24, left: 40 },
+  xAxis: { type: 'category', data: MONTHS, axisLabel: { color: '#4a5f8a', fontSize: 10 }, boundaryGap: false },
+  yAxis: { type: 'value', axisLabel: { color: '#4a5f8a', fontSize: 10 }, splitLine: { lineStyle: { color: 'rgba(79,195,247,0.04)' } } },
+  series: top5.map((prov,idx) => ({
+    name: prov.name, type: 'line', smooth: true,
+    data: MONTHS.map(() => Math.round(prov.exp / 12 * (0.7 + Math.random() * 0.6))),
+    lineStyle: { width: 1.5, color: ptColors[idx] },
+    itemStyle: { color: ptColors[idx] },
+    symbol: 'circle', symbolSize: 3,
+    areaStyle: { color: new echarts.graphic.LinearGradient(0,0,0,1,[{offset:0,color:ptColors[idx]+'25'},{offset:1,color:ptColors[idx]+'05'}]) }
+  }))
+});
+
+// ===== 粒子背景 =====
+(function(){
+  const cv = document.getElementById('particles');
+  const ctx = cv.getContext('2d');
+  let W, H, pts = [];
+  function resize(){ W = cv.width = window.innerWidth; H = cv.height = window.innerHeight; }
+  resize(); window.addEventListener('resize', resize);
+  for(let i=0;i<70;i++){
+    pts.push({ x:Math.random()*W, y:Math.random()*H, vx:(Math.random()-0.5)*0.25, vy:(Math.random()-0.5)*0.25, r:Math.random()*1.2+0.4, a:Math.random()*0.25+0.08 });
+  }
+  function draw(){
+    ctx.clearRect(0,0,W,H);
+    pts.forEach(p=>{
+      p.x+=p.vx; p.y+=p.vy;
+      if(p.x<0)p.x=W; if(p.x>W)p.x=0;
+      if(p.y<0)p.y=H; if(p.y>H)p.y=0;
+      ctx.beginPath(); ctx.arc(p.x,p.y,p.r,0,Math.PI*2);
+      ctx.fillStyle=`rgba(79,195,247,${p.a})`; ctx.fill();
+    });
+    for(let i=0;i<pts.length;i++){
+      for(let j=i+1;j<pts.length;j++){
+        const dx=pts[i].x-pts[j].x, dy=pts[i].y-pts[j].y, d=Math.sqrt(dx*dx+dy*dy);
+        if(d<130){ ctx.beginPath(); ctx.moveTo(pts[i].x,pts[i].y); ctx.lineTo(pts[j].x,pts[j].y);
+          ctx.strokeStyle=`rgba(79,195,247,${0.05*(1-d/130)})`; ctx.stroke(); }
+      }
+    }
+    requestAnimationFrame(draw);
+  }
+  draw();
+})();
+
+// ===== 图表自适应 =====
+window.addEventListener('resize', ()=>{ c1.resize(); c2.resize(); tc.resize(); pc.resize(); pt.resize(); });
+</script>
+</body>
+</html>
